@@ -37,6 +37,15 @@ def test_chain_shape(client):
     assert mid["ce"]["id"] != mid["pe"]["id"] and mid["ce"]["ltp"] > 0
 
 
+@pytest.mark.parametrize("sym", ["NIFTY", "BANKNIFTY", "SENSEX"])
+def test_chain_legs_carry_a_sane_book(client, sym):
+    for row in client.get("/api/chain", params={"sym": sym, "width": 6}).json()["strikes"]:
+        for leg in (row["ce"], row["pe"]):
+            assert leg["ask"] >= leg["ltp"] > 0
+            assert leg["bid"] is None or leg["bid"] < leg["ltp"]
+            assert leg["bid_qty"] > 0 and leg["ask_qty"] > 0
+
+
 def test_option_candles_use_chain_ids(client):
     ch = client.get("/api/chain", params={"sym": "NIFTY"}).json()
     oid = ch["strikes"][4]["ce"]["id"]

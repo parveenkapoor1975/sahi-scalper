@@ -269,9 +269,17 @@ class LiveProvider:
         if not leg:
             return None
         g = leg.get("greeks") or {}
+
+        def rupees(key: str) -> float | None:
+            return (leg.get(key) or 0) / 100 or None   # missing / zero book side -> None
+
         return {
             "id": leg["instrument_id"],
             "ltp": leg["last_trade_price"] / 100,
+            "bid": rupees("top_bid_price"),
+            "ask": rupees("top_ask_price"),
+            "bid_qty": leg.get("top_bid_qty"),
+            "ask_qty": leg.get("top_ask_qty"),
             "oi": leg.get("open_interest"),
             "vol": leg.get("volume_today"),
             "iv": leg.get("implied_volatility"),

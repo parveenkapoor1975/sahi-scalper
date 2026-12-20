@@ -129,28 +129,52 @@
 </div>
 
 <div class="dock">
-  <div class="params">
+  <div class="params" id="riskRow">
     <div class="fld"><label>Strike</label><input id="strikeInp" readonly data-act="openChain" /></div>
-    <div class="fld"><label>Lots</label>
-      <select id="lotsInp">
-        <option value="1">1 Lot</option>
-        <option value="2">2 Lots</option>
-        <option value="5">5 Lots</option>
-      </select>
-    </div>
     <div class="fld"><label>SL (0=Off)</label><input type="number" id="slInp" value="0" min="0" step="1" data-on-input="redraw" /></div>
     <div class="fld"><label>TGT (0=Off)</label><input type="number" id="tgtInp" value="0" min="0" step="1" data-on-input="redraw" /></div>
     <div class="fld"><label>TSL pts</label><input type="number" id="tslInp" value="0" min="0" step="1" /></div>
   </div>
-  <div class="grid-idx">
-    <button class="obtn buy-idx" data-act="placeIndexTrade" data-side="BUY"><span>BUY INDEX</span><span class="oprc" id="idxPrc1">--</span></button>
-    <button class="obtn sell-idx" data-act="placeIndexTrade" data-side="SELL"><span>SELL INDEX</span><span class="oprc" id="idxPrc2">--</span></button>
-  </div>
-  <div class="grid-2x2">
-    <button class="obtn buy-ce" data-act="placeTrade" data-type="CE" data-side="BUY"><span>BUY CALL</span><span class="oprc" id="cePrc1">--</span></button>
-    <button class="obtn sell-ce" data-act="placeTrade" data-type="CE" data-side="SELL"><span>SELL CALL</span><span class="oprc" id="cePrc2">--</span></button>
-    <button class="obtn buy-pe" data-act="placeTrade" data-type="PE" data-side="BUY"><span>BUY PUT</span><span class="oprc" id="pePrc1">--</span></button>
-    <button class="obtn sell-pe" data-act="placeTrade" data-type="PE" data-side="SELL"><span>SELL PUT</span><span class="oprc" id="pePrc2">--</span></button>
+  <div class="op">
+    <div class="op-top">
+      <button class="op-ico" data-act="toggleRisk" title="Show / hide SL, TGT, TSL" aria-label="Toggle risk settings">&#9881;</button>
+      <div class="op-tabs" role="tablist">
+        <button class="op-tab active" id="opTabTAP" data-act="setOrderTab" data-tab="TAP" role="tab">1-Tap Limit</button>
+        <button class="op-tab" id="opTabLMT" data-act="setOrderTab" data-tab="LMT" role="tab">Limit/Trigger</button>
+      </div>
+      <button class="op-ico" data-act="openChain" title="Option chain / pick strike" aria-label="Open option chain">&#9776;</button>
+    </div>
+    <div class="op-title"><span id="opTitle">NIFTY Index</span><span class="op-sub" id="opSub"></span></div>
+    <div class="op-split" id="opSplit" hidden>
+      <button class="chip" data-act="setSplitInstr" data-i="IDX" id="opI_IDX">INDEX</button>
+      <button class="chip" data-act="setSplitInstr" data-i="CE" id="opI_CE">CE</button>
+      <button class="chip" data-act="setSplitInstr" data-i="PE" id="opI_PE">PE</button>
+    </div>
+    <div class="op-lt" id="opLt" hidden>
+      <select id="ordType" data-on-change="panel" aria-label="Order type">
+        <option value="LMT">Limit</option>
+        <option value="TRG">Trigger</option>
+      </select>
+      <input type="number" id="ordPrice" step="0.05" min="0" placeholder="Price" data-on-input="panel" aria-label="Order price" />
+      <span class="op-hint" id="opHint"></span>
+    </div>
+    <div class="op-main">
+      <button class="op-btn buy" data-act="submitOrder" data-side="BUY">
+        <span class="op-lbl" id="opBuyLbl">Buy at --</span><span class="op-mg" id="opBuyMg">Margin: --</span>
+      </button>
+      <div class="op-qty">
+        <div class="op-step">
+          <button data-act="lotStep" data-d="-1" aria-label="Fewer lots">&minus;</button>
+          <strong id="opQty">--</strong>
+          <button data-act="lotStep" data-d="1" aria-label="More lots">+</button>
+        </div>
+        <span class="op-lots" id="opLots">1 lot</span>
+        <input type="hidden" id="lotsInp" value="1" />
+      </div>
+      <button class="op-btn sell" data-act="submitOrder" data-side="SELL">
+        <span class="op-lbl" id="opSellLbl">Sell at --</span><span class="op-mg" id="opSellMg">Margin: --</span>
+      </button>
+    </div>
   </div>
 </div>
 

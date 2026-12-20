@@ -163,6 +163,8 @@ async function loadChain(sym) {
     strikes.push(k);
     chain[k] = {
       ce: row.ce.ltp, pe: row.pe.ltp, ceId: row.ce.id, peId: row.pe.id,
+      ceBid: row.ce.bid, ceAsk: row.ce.ask, ceBookLtp: row.ce.ltp,
+      peBid: row.pe.bid, peAsk: row.pe.ask, peBookLtp: row.pe.ltp,
       ceOI: fmtOI(row.ce.oi), peOI: fmtOI(row.pe.oi),
       ceIV: row.ce.iv, peIV: row.pe.iv,
       ceHist: prev && prev.ceId === row.ce.id ? prev.ceHist : null,
@@ -273,6 +275,30 @@ function histFor(sym, strike, side) {
   if (!s) return [];
   if (!s[side + 'Hist']) ensureOptHist(sym, strike, side);
   return s[side + 'Hist'] || [];
+}
+
+/* Tradable price for an instrument: {ltp, bid, ask}. The index has no book, so bid = ask = spot.
+   Options use the broker's top-of-book, shifted by however far the live LTP has moved since that
+   book was fetched (REST refresh is every few seconds). SIM synthesises a spread; a missing book
+   side (e.g. SENSEX while closed) falls back to the LTP so the order can still be placed. */
+const roundTick = (v) => Math.round(v * 20) / 20;
+function quoteFor(idx, strike, type) {
+  const m = markets[idx];
+  if (type === 'IDX') return { ltp: m.spot, bid: m.spot, ask: m.spot };
+  const s = m.chain[strike];
+  if (!s) return null;
+  const side = type.toLowerCase(), ltp = s[side];
+  let bid = s[side + 'Bid'], ask = s[side + 'Ask'];
+  if (!isRemote() && ask == null) {
+    const half = Math.max(0.05, roundTick(ltp * 0.0015));
+    bid = ltp - half; ask = ltp + half;
+  } else {
+    const shift = ltp - (s[side + 'BookLtp'] ?? ltp);
+    bid = bid == null ? ltp : bid + shift;
+    ask = ask == null ? ltp : ask + shift;
+  }
+  bid = Math.max(0.05, Math.min(bid, ltp)); ask = Math.max(ask, ltp);
+  return { ltp, bid: Math.floor(bid * 20 + 1e-6) / 20, ask: Math.ceil(ask * 20 - 1e-6) / 20 };
 }
 
 async function refreshChains() {
@@ -504,7 +530,7 @@ function setMode(m) {
   $('cbox2').style.display = isSplit ? 'block' : 'none';
   $('cbox3').style.display = isSplit ? 'block' : 'none';
   $('chartsArea').classList.toggle('split', isSplit);
-  drawCharts();
+  renderPanel(); drawCharts();
 }
 function setTF(tf, el) {
   closeCrosshair();

@@ -38,33 +38,79 @@ function readRiskInputs() {
   };
 }
 
-function placeIndexTrade(side, strat) {
-  const m = markets[activeIdx], cfg = CFG[activeIdx];
-  const { lots, slPts, tgtPts, tslPts } = readRiskInputs();
-  const qty = lots * cfg.lot, price = m.spot, reqMargin = price * qty * 0.12, fee = 10;
+/* virtual margin blocked for a fill: index 12 %, bought option = premium, sold option = 60 % of premium */
+function marginFor(type, side, price, qty) {
+  if (type === 'IDX') return price * qty * 0.12;
+  return side === 'BUY' ? price * qty : price * qty * 0.6;
+}
+
+/* the one place a paper fill happens (strategies, the order panel and the legacy helpers all use it) */
+function openPosition({ idx, strike, type, side, qty, price, strat }) {
+  const { slPts, tgtPts, tslPts } = readRiskInputs(), fee = 10;
   if (!(price > 0)) { toast('No price yet'); return null; }
+  const reqMargin = marginFor(type, side, price, qty);
   if (reqMargin + fee > margin) { toast('Insufficient virtual margin'); return null; }
   margin -= reqMargin + fee; fees += fee;
-  const p = upsertPosition({ idx: activeIdx, strike: 'SPOT', type: 'IDX', side, qty, price, reqMargin, slPts, tgtPts, tslPts });
+  const p = upsertPosition({ idx, strike, type, side, qty, price, reqMargin, slPts, tgtPts, tslPts });
   if (strat) p.strat = strat;
-  orders.unshift({ time: nowT(), sym: `${activeIdx} SPOT`, side, qty, price, status: strat ? `EXECUTED (${strat})` : 'EXECUTED', posId: p.id });
+  orders.unshift({ time: nowT(), sym: `${idx} ${type === 'IDX' ? 'SPOT' : `${strike} ${type}`}`, side, qty, price, status: strat ? `EXECUTED (${strat})` : 'EXECUTED', posId: p.id });
+  if (isRemote() && type !== 'IDX') rebuildIdMap();   // make sure the held contract keeps streaming
   renderAll();
   return p;
 }
 
+function placeIndexTrade(side, strat) {
+  const lots = readRiskInputs().lots;
+  return openPosition({ idx: activeIdx, strike: 'SPOT', type: 'IDX', side, qty: lots * CFG[activeIdx].lot, price: markets[activeIdx].spot, strat });
+}
+
 function placeTrade(type, side) {
-  const m = markets[activeIdx], cfg = CFG[activeIdx], k = m.selectedStrike, leg = m.chain[k];
+  const m = markets[activeIdx], k = m.selectedStrike, leg = m.chain[k];
   if (!leg) { toast('Pick a strike first'); return; }
-  const { lots, slPts, tgtPts, tslPts } = readRiskInputs();
-  const qty = lots * cfg.lot, price = type === 'CE' ? leg.ce : leg.pe;
-  const reqMargin = side === 'BUY' ? price * qty : price * qty * 0.6, fee = 10;
-  if (!(price > 0)) { toast('No price yet'); return; }
-  if (reqMargin + fee > margin) { toast('Insufficient virtual margin'); return; }
-  margin -= reqMargin + fee; fees += fee;
-  const p = upsertPosition({ idx: activeIdx, strike: k, type, side, qty, price, reqMargin, slPts, tgtPts, tslPts });
-  orders.unshift({ time: nowT(), sym: `${activeIdx} ${k} ${type}`, side, qty, price, status: 'EXECUTED', posId: p.id });
-  if (isRemote()) rebuildIdMap();   // make sure the held contract keeps streaming
+  openPosition({ idx: activeIdx, strike: k, type, side, qty: readRiskInputs().lots * CFG[activeIdx].lot, price: type === 'CE' ? leg.ce : leg.pe });
+}
+
+/* ---------------------------------------------------------------- order panel (Sahi-style Buy / Sell) */
+let orderTab = 'TAP';        // 'TAP' = 1-Tap Limit (instant at best bid/ask) | 'LMT' = Limit/Trigger
+let splitInstr = 'IDX';      // which instrument the panel trades while the chart view is SPLIT 3×
+let ordKey = '';             // instrument the price box was last prefilled for
+
+/* the instrument the panel trades follows the chart view: INDEX → spot, CE → call, PE → put */
+function panelInstr() {
+  const m = markets[activeIdx];
+  const type = mode === 'CE' ? 'CE' : mode === 'PE' ? 'PE' : mode === 'SPLIT' ? splitInstr : 'IDX';
+  const strike = type === 'IDX' ? 'SPOT' : m.selectedStrike;
+  return { idx: activeIdx, type, strike, q: quoteFor(activeIdx, strike, type) };
+}
+const orderKind = () => (orderTab === 'TAP' ? 'MKT' : $('ordType').value);
+
+function queueLevelOrder(ins, side, kind, level, qty, from) {
+  const risk = readRiskInputs();
+  orders.unshift({
+    oid: nextOid++, time: nowT(), sym: `${ins.idx} ${ins.type === 'IDX' ? 'SPOT' : `${ins.strike} ${ins.type}`}`, side: `${side} ${kind}`, qty, price: level, status: 'PENDING',
+    pend: { kind: `${side}_${kind}`, side, idx: ins.idx, strike: ins.strike, type: ins.type, qty, level, from, slPts: risk.slPts, tgtPts: risk.tgtPts, tslPts: risk.tslPts }
+  });
+  toast(`${side} ${kind} set @ ${level.toFixed(2)} (paper)`);
   renderAll();
+}
+
+function submitOrder(side) {
+  const ins = panelInstr(), q = ins.q;
+  if (!q || !(q.ltp > 0)) { toast('No price yet'); return; }
+  const qty = readRiskInputs().lots * CFG[ins.idx].lot, buy = side === 'BUY', fill = buy ? q.ask : q.bid, kind = orderKind();
+  if (kind === 'MKT') { openPosition({ idx: ins.idx, strike: ins.strike, type: ins.type, side, qty, price: fill }); return; }
+  const level = parseFloat($('ordPrice').value);
+  if (!(level > 0)) { toast('Enter a price'); return; }
+  if (kind === 'LMT') {
+    if (buy ? level >= q.ask : level <= q.bid) {            // marketable limit: executes straight away at the best price
+      openPosition({ idx: ins.idx, strike: ins.strike, type: ins.type, side, qty, price: fill });
+      return;
+    }
+    queueLevelOrder(ins, side, kind, level, qty, buy ? 'above' : 'below');   // buy waits for a dip, sell waits for a rise
+  } else {                                                   // TRG: stop order, fires when price runs through the level
+    if (buy ? level <= q.ltp : level >= q.ltp) { toast(`Trigger must be ${buy ? 'above' : 'below'} the last price (${q.ltp.toFixed(2)})`); return; }
+    queueLevelOrder(ins, side, kind, level, qty, buy ? 'below' : 'above');
+  }
 }
 
 function getPosLtp(p) {
@@ -184,8 +230,8 @@ function cancelPending() { orders.forEach((o) => { if (o.pend && o.status === 'P
 function fillPending(o) {
   const q = o.pend;
   if (q.kind === 'ALERT') { o.status = 'TRIGGERED'; toast(`ALERT ${q.idx} ${q.strike} ${q.type} hit ${q.level.toFixed(2)}`); return; }
-  const price = q.level, buy = q.side === 'BUY', fee = 10;
-  const reqMargin = q.type === 'IDX' ? price * q.qty * 0.12 : (buy ? price * q.qty : price * q.qty * 0.6);
+  const price = q.level, fee = 10;
+  const reqMargin = marginFor(q.type, q.side, price, q.qty);
   if (reqMargin + fee > margin) { o.status = 'REJECTED (MARGIN)'; toast('Pending order rejected: insufficient virtual margin'); return; }
   margin -= reqMargin + fee; fees += fee;
   const p = upsertPosition({ idx: q.idx, strike: q.strike, type: q.type, side: q.side, qty: q.qty, price, reqMargin, slPts: q.slPts, tgtPts: q.tgtPts, tslPts: q.tslPts });

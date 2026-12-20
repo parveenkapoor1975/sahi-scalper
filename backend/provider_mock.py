@@ -199,6 +199,18 @@ class MockProvider:
 
         return self._series_for(sym, tf, bars, to_opt)
 
+    @staticmethod
+    def _book(ltp: float, rng: random.Random) -> dict:
+        """Synthetic top-of-book on the 0.05 tick: bid < ltp <= ask, spread ~0.3% of price (min 1 tick)."""
+        ticks = max(1, round(ltp * 0.003 / 0.05))
+        bid = math.floor(ltp / 0.05 - 1e-9) * 0.05 - (ticks - 1) * 0.05
+        ask = math.ceil(ltp / 0.05 - 1e-9) * 0.05 + (ticks - 1) * 0.05
+        bid, ask = round(bid, 2), round(ask, 2)
+        if bid >= ltp:  # ltp sat exactly on a tick
+            bid = round(bid - 0.05, 2)
+        return {"bid": bid if bid > 0 else None, "ask": ask,
+                "bid_qty": rng.randint(50, 1500), "ask_qty": rng.randint(50, 1500)}
+
     async def chain(self, sym: str, width: int) -> dict:
         cfg = self.indices[sym]
         step, spot = cfg["step"], self._spot[sym]
@@ -209,15 +221,16 @@ class MockProvider:
         for i in range(-width, width + 1):
             k = atm + i * step
             rng = random.Random(f"{sym}{k}{today}")
-            leg = lambda opt: {  # noqa: E731
+            leg = lambda opt: (lambda p: {  # noqa: E731
                 "id": self._encode(sym, k, opt),
-                "ltp": _premium(spot, k, opt, step),
+                "ltp": p,
                 "oi": rng.randint(50_000, 4_000_000),
                 "vol": rng.randint(10_000, 900_000),
                 "iv": round(rng.uniform(10, 18), 2),
                 "delta": None,
                 "pc": None,
-            }
+                **self._book(p, rng),
+            })(_premium(spot, k, opt, step))
             strikes.append({"strike": float(k), "ce": leg("CE"), "pe": leg("PE")})
         return {"sym": sym, "expiry": expiry.isoformat(), "spot": round(spot, 2), "prev_close": self._prev_close[sym],
                 "atm": float(atm), "strikes": strikes}

@@ -80,10 +80,20 @@ Things to know:
 4. **Pick what to trade.** Index selector top-left (NIFTY / BANKNIFTY / SENSEX), timeframe chips (1m ... 1Y), and
    the chart view: `INDEX`, `CE`, `PE` or `SPLIT 3x`.
 5. **Pick a strike.** Open `CHAIN`, tap a CE or PE price to select that strike (ATM is highlighted).
-6. **Set the risk.** In the order dock set `Lots`, `SL` and `TGT` (points from entry; `0` = off) and `TSL pts` for a trailing stop.
+6. **Set the risk.** In the order dock use the `-` / `+` stepper for lots (quantity = lots x lot size), and set `SL` and `TGT`
+   (points from entry; `0` = off) and `TSL pts` for a trailing stop. The gear icon shows or hides the SL / TGT / TSL row.
    Dashed preview lines appear on the chart.
-7. **Place the trade.** `BUY CALL` / `BUY PUT` / `SELL CALL` / `SELL PUT` for options, or `BUY INDEX` / `SELL INDEX`.
-   It fills instantly at the shown price. Margin drops (virtual ₹2,00,000 start) and a flat fee of ₹10 per order is charged.
+7. **Place the trade.** The panel has one green `Buy at <price>` and one red `Sell at <price>` button, each with its margin.
+   The price follows the chart view: `INDEX` trades the index (spot), `CE` / `PE` trade that strike's call / put
+   (Buy fills at the ask, Sell at the bid; the header shows e.g. `NIFTY 24 Dec 25750 Call`). In `SPLIT 3x` pick
+   INDEX / CE / PE above the buttons.
+   - `1-Tap Limit` fills instantly at the shown price.
+   - `Limit/Trigger` lets you type a price. A *Limit* at or through the market fills at once at the best price,
+     otherwise it waits (Buy limit below the market, Sell limit above) and fills at your price. A *Trigger* is a stop:
+     Buy above / Sell below the last price, filled when the price runs through it.
+   Margin drops (virtual ₹2,00,000 start) and a flat fee of ₹10 per order is charged. Bid / ask come from Sahi's option
+   chain (refreshed every few seconds); SENSEX options have no book while the market is closed, so the last price is used.
+   The index has no bid / ask, so it always uses the spot price.
 8. **Watch it.** `Positions` shows average price, LTP and live P&L; `Orders` lists every order; the header shows Net P&L
    and the remaining margin. The trade pill on the chart has `MKT` and `LMT` exit buttons and quick `+SL` / `+TGT`.
 9. **Adjust levels.** Drag the SL / TGT / LMT lines on the chart, or edit the numbers in the Positions card and press Save.

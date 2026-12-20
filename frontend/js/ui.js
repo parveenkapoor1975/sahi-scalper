@@ -96,7 +96,7 @@ function renderDrawer() {
 function renderAll() {
   const m = markets[activeIdx];
   if (!m || !(m.spot > 0)) return;
-  const cfg = CFG[activeIdx], k = m.selectedStrike, leg = m.chain[k] || { ce: 0, pe: 0 };
+  const cfg = CFG[activeIdx], k = m.selectedStrike;
   const base = m.prevClose || cfg.open, chg = m.spot - base, pct = base ? (chg / base) * 100 : 0;
   const sp = $('spotLtp'); sp.textContent = m.spot.toFixed(2); sp.className = `ltp-main ${chg >= 0 ? 'green' : 'red'}`;
   const sc = $('spotChg'); sc.textContent = `${chg >= 0 ? '+' : ''}${chg.toFixed(2)} (${pct.toFixed(2)}%)`; sc.className = `chg-txt ${chg >= 0 ? 'green' : 'red'}`;
@@ -105,9 +105,7 @@ function renderAll() {
   const open = marketOpenAt(simEpochSec);
   $('mktClock').textContent = isRemote() ? `${open ? 'OPEN' : 'CLOSED'} ${fmtClockSec(simEpochSec)}` : `CLK ${fmtClockSec(simEpochSec)}`;
   $('strikeInp').value = k;
-  $('idxPrc1').textContent = $('idxPrc2').textContent = m.spot.toFixed(1);
-  $('cePrc1').textContent = $('cePrc2').textContent = `₹${leg.ce.toFixed(1)}`;
-  $('pePrc1').textContent = $('pePrc2').textContent = `₹${leg.pe.toFixed(1)}`;
+  renderPanel();
   $('marginTxt').textContent = `₹${Math.round(margin).toLocaleString('en-IN')}`;
   let unr = 0; positions.forEach((p) => { unr += posPnl(p, getPosLtp(p)); });
   const net = realizedPnl + unr - fees, nv = $('netPnl');
@@ -118,6 +116,39 @@ function renderAll() {
   if ($('chainModal').classList.contains('open')) renderChain();
   renderDrawer(); drawCharts();
 }
+
+/* ---------------------------------------------------------------- order panel rendering */
+const inr = (v) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+const fmtExpiry = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
+function renderPanel() {
+  const ins = panelInstr(), q = ins.q, kind = orderKind(), cfg = CFG[ins.idx], m = markets[ins.idx];
+  const lots = readRiskInputs().lots, qty = lots * cfg.lot, split = mode === 'SPLIT';
+  $('opSplit').hidden = !split; $('opLt').hidden = orderTab !== 'LMT';
+  ['IDX', 'CE', 'PE'].forEach((t) => $('opI_' + t).classList.toggle('active', splitInstr === t));
+  ['TAP', 'LMT'].forEach((t) => $('opTab' + t).classList.toggle('active', orderTab === t));
+  $('opTitle').textContent = ins.type === 'IDX' ? `${ins.idx} Index`
+    : `${ins.idx} ${fmtExpiry(m.expiry)} ${ins.strike} ${ins.type === 'CE' ? 'Call' : 'Put'}`.replace(/\s+/g, ' ');
+  $('opQty').textContent = qty.toLocaleString('en-IN');
+  $('opLots').textContent = `${lots} lot${lots > 1 ? 's' : ''}`;
+  if (!q) return;
+  $('opSub').textContent = `LTP ${q.ltp.toFixed(2)}`;
+  const key = `${ins.idx}|${ins.type}|${ins.strike}|${orderTab}|${kind}`;
+  if (key !== ordKey) { ordKey = key; $('ordPrice').value = q.ltp.toFixed(2); }   // prefill once per instrument / tab, never while typing
+  const typed = parseFloat($('ordPrice').value), lvl = kind !== 'MKT' && typed > 0 ? typed : null;
+  const buyPx = lvl ?? q.ask, sellPx = lvl ?? q.bid;
+  $('opBuyLbl').textContent = `Buy at ${buyPx.toFixed(2)}`;
+  $('opSellLbl').textContent = `Sell at ${sellPx.toFixed(2)}`;
+  $('opBuyMg').textContent = `Margin: ${inr(marginFor(ins.type, 'BUY', buyPx, qty))}`;
+  $('opSellMg').textContent = `Margin: ${inr(marginFor(ins.type, 'SELL', sellPx, qty))}`;
+  $('opHint').textContent = kind === 'LMT' ? `Bid ${q.bid.toFixed(2)} · Ask ${q.ask.toFixed(2)}`
+    : kind === 'TRG' ? 'Buy above · Sell below LTP' : '';
+}
+function lotStep(d) {
+  const el = $('lotsInp'), next = Math.min(100, Math.max(1, (parseInt(el.value, 10) || 1) + d));
+  el.value = next; renderAll();
+}
+function setOrderTab(t) { orderTab = t === 'LMT' ? 'LMT' : 'TAP'; renderPanel(); }
+function setSplitInstr(i) { splitInstr = ['IDX', 'CE', 'PE'].includes(i) ? i : 'IDX'; renderAll(); }
 
 /* crosshair sheet actions: pending order / alert (trading.js) or a horizontal line on this instrument */
 function execCross(kind) {
@@ -146,8 +177,11 @@ const ACTIONS = {
   toggleInd: (el) => toggleInd(el.dataset.k),
   openIndModal: (el) => openIndModal(el.dataset.k),
   setTab: (el) => setTab(el.dataset.tab),
-  placeIndexTrade: (el) => placeIndexTrade(el.dataset.side),
-  placeTrade: (el) => placeTrade(el.dataset.type, el.dataset.side),
+  submitOrder: (el) => submitOrder(el.dataset.side),
+  setOrderTab: (el) => setOrderTab(el.dataset.tab),
+  setSplitInstr: (el) => setSplitInstr(el.dataset.i),
+  lotStep: (el) => lotStep(parseInt(el.dataset.d, 10)),
+  toggleRisk: () => { const r = $('riskRow'); r.hidden = !r.hidden; },
   pickStrike: (el) => pickStrike(parseFloat(el.dataset.k), el.dataset.side),
   exitPos: (el) => exitPos(parseInt(el.dataset.id, 10), 'MKT EXIT'),
   exitGroup: (el) => exitGroup(el.dataset.key, 'MKT EXIT'),
@@ -172,11 +206,16 @@ document.addEventListener('click', (e) => {
   const fn = ACTIONS[el.dataset.act];
   if (fn) fn(el);
 });
-document.addEventListener('change', (e) => { if (e.target.dataset.onChange === 'switchIdx') switchIdx(e.target.value); });
+document.addEventListener('change', (e) => {
+  const t = e.target.dataset.onChange;
+  if (t === 'switchIdx') switchIdx(e.target.value);
+  else if (t === 'panel') { ordKey = ''; renderPanel(); }
+});
 document.addEventListener('input', (e) => {
   const t = e.target.dataset.onInput;
   if (t === 'sliderPan') onSliderPan(e.target.value);
   else if (t === 'redraw') drawCharts();
+  else if (t === 'panel') renderPanel();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSourceMenu(); });
 window.addEventListener('resize', () => drawCharts());

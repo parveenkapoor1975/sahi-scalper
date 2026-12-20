@@ -17,7 +17,8 @@ class FakeApi:
     def get_option_chain(self, underlying_id, expiry=None, **_):
         def leg(i, p):
             return {"instrument_id": i, "last_trade_price": p, "open_interest": 123456, "volume_today": 9,
-                    "implied_volatility": 12.5, "greeks": {"delta": 0.5}, "prev_close_price": p - 100}
+                    "implied_volatility": 12.5, "greeks": {"delta": 0.5}, "prev_close_price": p - 100,
+                    "top_bid_price": p - 50, "top_bid_qty": 455, "top_ask_price": p + 5, "top_ask_qty": 1040}
 
         strikes = [{"strike": 2_450_000 + 5000 * i, "ce": leg(1000 + i, 15000 + i), "pe": leg(2000 + i, 14000 + i)} for i in range(-6, 7)]
         strikes.insert(0, {"strike": 2_000_000, "ce": None, "pe": None})  # unlisted legs must be skipped
@@ -46,6 +47,28 @@ def test_chain_picks_window_around_atm_and_converts(provider):
     assert len(ch["strikes"]) == 9 and ch["atm"] == 24500.0
     assert ch["strikes"][4]["strike"] == 24500.0 and ch["strikes"][4]["ce"]["ltp"] == 150.0
     assert provider.is_known_instrument(ch["strikes"][4]["ce"]["id"])
+
+
+def test_chain_carries_real_bid_ask_in_rupees(provider):
+    leg = provider._chain_sync("NIFTY", 4)["strikes"][4]["ce"]
+    assert leg["ltp"] == 150.0 and leg["bid"] == 149.5 and leg["ask"] == 150.05
+    assert leg["bid_qty"] == 455 and leg["ask_qty"] == 1040
+
+
+def test_chain_missing_book_side_is_none_not_zero(provider):
+    orig = provider.api.get_option_chain
+
+    def no_book(*a, **k):
+        raw = orig(*a, **k)
+        for r in raw["strikes"]:
+            for side in ("ce", "pe"):
+                if r.get(side):
+                    r[side].update(top_bid_price=None, top_bid_qty=None, top_ask_price=0, top_ask_qty=None)
+        return raw
+
+    provider.api.get_option_chain = no_book
+    leg = provider._chain_sync("NIFTY", 4)["strikes"][4]["pe"]
+    assert leg["bid"] is None and leg["ask"] is None
 
 
 def test_chain_without_listed_legs_raises_clean_error(provider):
