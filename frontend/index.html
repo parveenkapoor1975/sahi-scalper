@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>SAHI Scalper v24 — Live Data</title>
+<link rel="stylesheet" href="/static/app.css" />
+</head>
+<body data-mode="SIM">
+<div class="topbar">
+  <div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <select class="idx-select" id="idxSel" data-on-change="switchIdx">
+        <option value="NIFTY">NIFTY 50</option>
+        <option value="BANKNIFTY">BANKNIFTY</option>
+        <option value="SENSEX">SENSEX</option>
+      </select>
+      <span class="src-wrap">
+        <button type="button" class="pill pill-btn mode-sim" id="dataPill" data-act="toggleSourceMenu" aria-haspopup="menu" aria-expanded="false" title="Choose the data source">SIM ▾</button>
+        <div class="src-menu" id="srcMenu" role="menu" hidden>
+          <div class="src-title">DATA SOURCE</div>
+          <button type="button" class="src-item" role="menuitemradio" data-act="pickSource" data-src="SIM">
+            <span class="src-dot"></span><span class="src-txt"><b>SIM</b><span class="src-note"></span></span><span class="src-tick">✓</span>
+          </button>
+          <button type="button" class="src-item" role="menuitemradio" data-act="pickSource" data-src="MOCK">
+            <span class="src-dot"></span><span class="src-txt"><b>MOCK FEED</b><span class="src-note"></span></span><span class="src-tick">✓</span>
+          </button>
+          <button type="button" class="src-item" role="menuitemradio" data-act="pickSource" data-src="LIVE">
+            <span class="src-dot"></span><span class="src-txt"><b>LIVE</b><span class="src-note"></span></span><span class="src-tick">✓</span>
+          </button>
+          <div class="src-foot">All trading is paper-only in every mode.</div>
+        </div>
+      </span>
+      <span class="pill paper" title="Orders are simulated. Nothing is sent to your broker.">PAPER</span>
+      <span class="pill" id="mktClock">--:--</span>
+      <span class="pill timer" id="barTimer">BAR 01:00</span>
+    </div>
+    <div class="ltp-row">
+      <span class="ltp-main green" id="spotLtp">--</span>
+      <span class="chg-txt" id="spotChg">+0.00 (0.00%)</span>
+    </div>
+  </div>
+  <div class="top-right">
+    <div>
+      <div class="pnl-lbl">Net P&amp;L</div>
+      <div class="pnl-val green" id="netPnl">₹0</div>
+    </div>
+    <button class="kill" data-act="killAll">KILL ALL</button>
+  </div>
+</div>
+
+<div class="banner" id="banner" hidden>
+  <span id="bannerText"></span>
+  <button data-act="hideBanner" aria-label="Dismiss">✕</button>
+</div>
+
+<div class="toolbar">
+  <button class="chip active" id="mSPOT" data-act="setMode" data-mode="SPOT">INDEX</button>
+  <button class="chip" id="mCE" data-act="setMode" data-mode="CE">CE</button>
+  <button class="chip" id="mPE" data-act="setMode" data-mode="PE">PE</button>
+  <button class="chip" id="mSPLIT" data-act="setMode" data-mode="SPLIT">SPLIT 3×</button>
+  <button class="chip amber" data-act="openChain">CHAIN ▾</button>
+  <button class="chip tf active" data-act="setTF" data-tf="1m">1m</button>
+  <button class="chip tf" data-act="setTF" data-tf="5m">5m</button>
+  <button class="chip tf" data-act="setTF" data-tf="15m">15m</button>
+  <button class="chip tf" data-act="setTF" data-tf="1h">1h</button>
+  <button class="chip tf" data-act="setTF" data-tf="4h">4h</button>
+  <button class="chip tf" data-act="setTF" data-tf="1D">1D</button>
+  <button class="chip tf" data-act="setTF" data-tf="1W">1W</button>
+  <button class="chip tf" data-act="setTF" data-tf="1M">1M</button>
+  <button class="chip tf" data-act="setTF" data-tf="1Y">1Y</button>
+  <button class="chip spd active" data-act="setSpeed" data-spd="1">1x</button>
+  <button class="chip spd" data-act="setSpeed" data-spd="15">15x</button>
+  <button class="chip spd" data-act="setSpeed" data-spd="60">60x</button>
+  <button class="zbtn" data-act="zoomAxis" data-f="1.8">Y+</button>
+  <button class="zbtn" data-act="zoomAxis" data-f="0.55">Y−</button>
+  <button class="zbtn" data-act="resetView">RST</button>
+</div>
+<div class="toolbar" id="indToolbar"></div>
+<div class="toolbar">
+  <button class="chip strat" id="s_ORB" data-act="toggleStrat" data-s="ORB">ORB</button>
+  <button class="chip strat" id="s_EMA_CROSS" data-act="toggleStrat" data-s="EMA_CROSS">EMA X</button>
+  <button class="chip strat" id="s_RSI_SCALP" data-act="toggleStrat" data-s="RSI_SCALP">RSI Scalp</button>
+  <button class="chip strat" id="s_ST_FLIP" data-act="toggleStrat" data-s="ST_FLIP">ST Flip</button>
+</div>
+
+<div class="charts" id="chartsArea">
+  <div class="cbox" id="box1">
+    <canvas id="c1"></canvas>
+    <button class="cross-plus-btn" id="plus1" data-act="openCrossSheet" data-cid="c1" aria-label="Crosshair actions">+</button>
+    <div class="axis-zone" id="axis1"><span class="axis-hint" id="axHint1">1.0x</span></div>
+    <div class="cov">
+      <span class="ctag" id="tag1">NIFTY 1m</span>
+      <span class="ctag green" id="ltp1">--</span>
+      <span class="ctag" id="zxTag1" style="color:#93c5fd">Z 1.0x</span>
+    </div>
+    <div class="overlay-layer" id="ov1"></div>
+    <div class="limit-pop" id="limPop">
+      <span style="font-size:10px;font-weight:800;color:#93c5fd">EXIT LMT</span>
+      <input type="number" step="0.5" id="limPriceInp" />
+      <button class="tp-btn tp-lmt" data-act="confirmLimitExit">Set</button>
+      <button class="btn-sm" data-act="closeLimitPop">✕</button>
+    </div>
+    <div class="osc-bar" id="osc1"></div>
+    <div class="loading" id="loading" hidden>Loading live data…</div>
+  </div>
+  <div class="cbox" id="cbox2" style="display:none;">
+    <canvas id="c2"></canvas>
+    <button class="cross-plus-btn" id="plus2" data-act="openCrossSheet" data-cid="c2" aria-label="Crosshair actions">+</button>
+    <div class="axis-zone" id="axis2"><span class="axis-hint" id="axHint2">1.0x</span></div>
+    <div class="cov"><span class="ctag" id="tag2">CE</span><span class="ctag green" id="ltp2">--</span></div>
+    <div class="overlay-layer" id="ov2"></div>
+    <div class="osc-bar" id="osc2"></div>
+  </div>
+  <div class="cbox" id="cbox3" style="display:none;">
+    <canvas id="c3"></canvas>
+    <button class="cross-plus-btn" id="plus3" data-act="openCrossSheet" data-cid="c3" aria-label="Crosshair actions">+</button>
+    <div class="axis-zone" id="axis3"><span class="axis-hint" id="axHint3">1.0x</span></div>
+    <div class="cov"><span class="ctag" id="tag3">PE</span><span class="ctag red" id="ltp3">--</span></div>
+    <div class="overlay-layer" id="ov3"></div>
+    <div class="osc-bar" id="osc3"></div>
+  </div>
+</div>
+
+<div class="scroll-strip">
+  <span style="font-size:9px;color:#8b9bb4">SCROLL</span>
+  <input type="range" id="panSlider" min="0" max="260" value="0" data-on-input="sliderPan" />
+  <button class="live-btn" data-act="goLive">LIVE ⇥</button>
+</div>
+
+<div class="dock">
+  <div class="params">
+    <div class="fld"><label>Strike</label><input id="strikeInp" readonly data-act="openChain" /></div>
+    <div class="fld"><label>Lots</label>
+      <select id="lotsInp">
+        <option value="1">1 Lot</option>
+        <option value="2">2 Lots</option>
+        <option value="5">5 Lots</option>
+      </select>
+    </div>
+    <div class="fld"><label>SL (0=Off)</label><input type="number" id="slInp" value="0" min="0" step="1" data-on-input="redraw" /></div>
+    <div class="fld"><label>TGT (0=Off)</label><input type="number" id="tgtInp" value="0" min="0" step="1" data-on-input="redraw" /></div>
+    <div class="fld"><label>TSL pts</label><input type="number" id="tslInp" value="0" min="0" step="1" /></div>
+  </div>
+  <div class="grid-idx">
+    <button class="obtn buy-idx" data-act="placeIndexTrade" data-side="BUY"><span>BUY INDEX</span><span class="oprc" id="idxPrc1">--</span></button>
+    <button class="obtn sell-idx" data-act="placeIndexTrade" data-side="SELL"><span>SELL INDEX</span><span class="oprc" id="idxPrc2">--</span></button>
+  </div>
+  <div class="grid-2x2">
+    <button class="obtn buy-ce" data-act="placeTrade" data-type="CE" data-side="BUY"><span>BUY CALL</span><span class="oprc" id="cePrc1">--</span></button>
+    <button class="obtn sell-ce" data-act="placeTrade" data-type="CE" data-side="SELL"><span>SELL CALL</span><span class="oprc" id="cePrc2">--</span></button>
+    <button class="obtn buy-pe" data-act="placeTrade" data-type="PE" data-side="BUY"><span>BUY PUT</span><span class="oprc" id="pePrc1">--</span></button>
+    <button class="obtn sell-pe" data-act="placeTrade" data-type="PE" data-side="SELL"><span>SELL PUT</span><span class="oprc" id="pePrc2">--</span></button>
+  </div>
+</div>
+
+<div class="dtabs">
+  <div>
+    <button class="dtab active" id="tPos" data-act="setTab" data-tab="POS">Positions (0)</button>
+    <button class="dtab" id="tOrd" data-act="setTab" data-tab="ORD">Orders (0)</button>
+    <button class="dtab" id="tHist" data-act="setTab" data-tab="HIST">Trades (0)</button>
+  </div>
+  <span style="font-size:10px;color:#8b9bb4;padding-right:4px">Margin: <strong id="marginTxt" style="color:#fff">₹2,00,000</strong></span>
+</div>
+<div class="dbody" id="dbody"></div>
+
+<div class="modal" id="indModal" data-act="closeIndModal" data-backdrop="1">
+  <div class="sheet">
+    <div class="sheet-top"><span id="indModalTitle">Indicator Settings</span><button class="btn-sm" data-act="closeIndModal">✕</button></div>
+    <div class="sheet-body" id="indModalBody"></div>
+    <div class="sheet-foot">
+      <button class="btn-sm" data-act="resetCurrentInd">Reset Default</button>
+      <button class="btn-pri" data-act="applyIndModal">Apply</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="chainModal" data-act="closeChain" data-backdrop="1">
+  <div class="sheet">
+    <div class="sheet-top"><span id="chainTitle">Option Chain</span><button class="btn-sm" data-act="closeChain">Close</button></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>CE OI</th><th>CALL</th><th>STRIKE</th><th>PUT</th><th>PE OI</th></tr></thead>
+        <tbody id="chainBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="cross-sheet" id="crossSheet">
+  <div class="cs-handle" data-act="closeCrossSheet"></div>
+  <button class="cs-row" data-act="execCross" data-kind="BUY_TRG"><span class="cs-left"><span class="cs-badge cs-b">B</span><span id="csBuyTxt">Buy</span></span><span class="cs-chev">�</span></button>
+  <button class="cs-row" data-act="execCross" data-kind="SELL_LMT"><span class="cs-left"><span class="cs-badge cs-s">S</span><span id="csSellTxt">Sell</span></span><span class="cs-chev">�</span></button>
+  <button class="cs-row" data-act="execCross" data-kind="ALERT"><span class="cs-left"><span class="cs-ico">?</span><span id="csAlertTxt">Create alert</span></span><span class="cs-chev">�</span></button>
+  <button class="cs-row" data-act="execCross" data-kind="HLINE"><span class="cs-left"><span class="cs-ico">�</span><span id="csHLineTxt">Draw horizontal line</span></span><span class="cs-chev">�</span></button>
+</div>
+
+<div class="modal" id="hlineModal" data-act="closeHLineModal" data-backdrop="1">
+  <div class="sheet">
+    <div class="sheet-top"><span>Horizontal Line Settings</span><button class="btn-sm" data-act="closeHLineModal">?</button></div>
+    <div class="sheet-body">
+      <div class="cfg-row"><label>Price Level</label><input type="number" step="0.05" id="hl_price" /></div>
+      <div class="cfg-row"><label>Line Style</label><select id="hl_style"><option value="dotted">Dotted</option><option value="solid">Straight (Solid)</option></select></div>
+      <div class="cfg-row"><label>Thickness (px)</label><input type="number" min="1" max="6" step="0.5" id="hl_width" /></div>
+      <div class="cfg-row"><label>Color</label><input type="color" id="hl_color" /></div>
+    </div>
+    <div class="sheet-foot"><button class="btn-exit" data-act="deleteHLine">Delete Line</button><button class="btn-pri" data-act="applyHLineModal">Apply</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="/static/js/core.js"></script>
+<script src="/static/js/data.js"></script>
+<script src="/static/js/trading.js"></script>
+<script src="/static/js/chart.js"></script>
+<script src="/static/js/ui.js"></script>
+</body>
+</html>

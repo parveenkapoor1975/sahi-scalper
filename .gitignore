@@ -1,0 +1,15 @@
+﻿# Secrets and credentials - never commit
+.env
+.env.*
+!.env.example
+.sahi_token
+*.token
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local data
+*.log
