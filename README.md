@@ -87,7 +87,7 @@ Things to know:
 8. **Watch it.** `Positions` shows average price, LTP and live P&L; `Orders` lists every order; the header shows Net P&L
    and the remaining margin. The trade pill on the chart has `MKT` and `LMT` exit buttons and quick `+SL` / `+TGT`.
 9. **Adjust levels.** Drag the SL / TGT / LMT lines on the chart, or edit the numbers in the Positions card and press Save.
-10. **Optional pending orders.** Hover (mouse) or press-and-hold (touch) on the chart to show the crosshair, press the yellow `+`,
+10. **Optional pending orders.** Press and hold on the chart to show the crosshair, press the yellow `+`,
     then `Buy ... TRG` / `Sell ... LMT`. It fills only when the live price reaches that level.
 11. **Exit.** SL, TGT and trailing stop exit automatically. Otherwise press `Exit All` on a position, `MKT` on the chart pill,
     or `KILL ALL` (also cancels pending orders).
@@ -109,10 +109,9 @@ Outside 09:15–15:30 IST the page shows the last session's data and the clock r
 new candles are invented. Live ticks arrive only while the market is open.
 ## Chart tools (crosshair)
 
-With a mouse, just **hover** over a chart: the yellow crosshair follows the cursor (it hides over the price axis, when
-you drag to pan, or when the mouse leaves the chart). On touch, **press and hold** to drop it, drag to move it and tap it
-once to dismiss. It shows the price on the right axis and the bar's date and time at the bottom. The yellow **+** button
-next to it opens the action sheet:
+Press and hold on a chart to drop the yellow crosshair. It shows the price on the right axis and the
+bar's date and time at the bottom. Drag to move it; tap it once to dismiss. The yellow **+** button
+opens the action sheet:
 
 | Action | What it does (paper only) |
 |---|---|

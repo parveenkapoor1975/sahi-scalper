@@ -454,21 +454,6 @@ const pointers = new Map();
 let pinchStartDist = 0, pinchStartZoom = 1.0, swipeCarryPx = 0, longPressTimer = null, pressState = null;
 const LONG_PRESS_MS = 420;
 
-/* mouse hover: the crosshair follows the cursor (a pinned long-press / touch crosshair is never overridden) */
-let hoverRaf = 0;
-function hideHoverCrosshair(id) {
-  if (!crosshairPos.hover || crosshairPos.cid !== id || sheetCtx) return;
-  crosshairPos.active = false; crosshairPos.cid = null; crosshairPos.hover = false;
-  ['c1', 'c2', 'c3'].forEach((k) => { $(k).classList.remove('cross-active'); $('plus' + k.slice(1)).classList.remove('open'); });
-  drawCharts();
-}
-function hoverCrosshair(id, x, y, width) {
-  if (activeLineDrag || sheetCtx) return;
-  if (crosshairPos.active && !crosshairPos.hover) return;           // pinned crosshair wins
-  if (x > width - AXIS_W) { hideHoverCrosshair(id); return; }        // price axis: no crosshair
-  crosshairPos = { cid: id, x, y, price: 0, ts: 0, active: true, hover: true };
-  if (!hoverRaf) hoverRaf = requestAnimationFrame(() => { hoverRaf = 0; drawCharts(); });
-}
 function getPinchDist() { const pts = [...pointers.values()]; return pts.length < 2 ? 0 : Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y); }
 function clearLongPress() { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } }
 ['c1', 'c2', 'c3'].forEach((id) => {
@@ -484,7 +469,7 @@ function clearLongPress() { if (longPressTimer) { clearTimeout(longPressTimer); 
       return;
     }
     swipeCarryPx = 0;
-    pressState = { pointerId: e.pointerId, x, y, moved: false, longTriggered: false, wasActive: crosshairPos.active && crosshairPos.cid === id && !crosshairPos.hover };
+    pressState = { pointerId: e.pointerId, x, y, moved: false, longTriggered: false, wasActive: crosshairPos.active && crosshairPos.cid === id };
     clearLongPress();
     longPressTimer = setTimeout(() => {      // press-and-hold: drop the crosshair here
       if (!pressState || pressState.pointerId !== e.pointerId || pressState.moved || !chartMeta[id]) return;
@@ -495,7 +480,6 @@ function clearLongPress() { if (longPressTimer) { clearTimeout(longPressTimer); 
   });
   c.addEventListener('pointermove', (e) => {
     const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    if (e.pointerType === 'mouse' && e.buttons === 0) { hoverCrosshair(id, x, y, r.width); return; }   // plain mouse hover
     const mine = pressState && pressState.pointerId === e.pointerId;
     if (mine && Math.hypot(x - pressState.x, y - pressState.y) > 8) { pressState.moved = true; clearLongPress(); }
     // while the crosshair is up, dragging moves it instead of panning the chart
@@ -511,7 +495,6 @@ function clearLongPress() { if (longPressTimer) { clearTimeout(longPressTimer); 
       candleZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartZoom * (Math.max(12, getPinchDist()) / pinchStartDist)));
       $('zxTag1').textContent = `Z ${candleZoom.toFixed(1)}x`; drawCharts();
     } else if (pointers.size === 1) {
-      if (crosshairPos.hover && crosshairPos.active && (Math.abs(dx) > 0 || Math.abs(dy) > 0)) { crosshairPos.active = false; crosshairPos.cid = null; }   // panning with the mouse: hide the hover crosshair
       const meta = chartMeta[id], step = meta?.step || 11;
       swipeCarryPx += dx;
       const barsDelta = Math.trunc(swipeCarryPx / Math.max(4, step));
@@ -523,9 +506,6 @@ function clearLongPress() { if (longPressTimer) { clearTimeout(longPressTimer); 
       drawCharts();
     }
   });
-  // leaving the chart hides a hover crosshair, unless the mouse is heading for its "+" button
-  c.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && e.relatedTarget !== $('plus' + id.slice(1))) hideHoverCrosshair(id); });
-  $('plus' + id.slice(1)).addEventListener('pointerleave', (e) => { if (e.relatedTarget !== c) hideHoverCrosshair(id); });
   const dropPtr = (e, cancelled) => {
     clearLongPress();
     if (pressState && pressState.pointerId === e.pointerId) {
